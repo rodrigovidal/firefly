@@ -49,7 +49,7 @@ module Tls =
     /// Middleware: plain-HTTP requests get a 308 to the same URL over HTTPS on
     /// `httpsPort` (308 keeps the method and body, unlike 301/302).
     /// `App.httpRedirect` doesn't use this: it redirects at the very start of the
-    /// ASP.NET pipeline so App.configure hooks (gRPC, ...) are covered too.
+    /// ASP.NET pipeline so App.configure hooks are covered too.
     let redirectToHttps (httpsPort: int) : Middleware =
         fun next req ->
             let r = req.Raw.Request

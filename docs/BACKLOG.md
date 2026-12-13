@@ -25,7 +25,7 @@ Firefly is part of a cohesive F# ecosystem:
 - [x] HTTPS: `App.https` (PEM, PFX, X509, dev cert), `App.protocols` (h2c, HTTP/3), `App.httpRedirect`
 - [x] Content negotiation — `req.Accepts`, `req.ContentType`
 - [x] ETag / caching — `Response.etag`, `Response.cacheControl`, auto-ETag
-- [x] gRPC — `grpcService { unary; serverStream }` + `Grpc.service` (Firefly.Grpc package), served alongside HTTP
+- [x] gRPC — `grpcService { unary; serverStream }` + `Grpc.mount` (Firefly.Grpc package): methods are Firefly routes, so middleware applies; real ServerCallContext (metadata, deadline, trailers), proper status codes
 
 ### Middleware
 - [x] CORS, JWT (JWS + JWE), request timeout

@@ -12,7 +12,7 @@ The core package depends only on FSharp.Core and [Flame](https://www.nuget.org/p
 
 | Package | Adds |
 |---|---|
-| `Firefly.Grpc` | gRPC services next to your HTTP routes (`Grpc.service`) |
+| `Firefly.Grpc` | gRPC services next to your HTTP routes (`Grpc.mount`) |
 | `Firefly.Jwt` | JWT bearer-token validation (`Jwt.validate`) |
 | `Firefly.OpenTelemetry` | OTLP export of traces and metrics (`Otlp.exporter`) |
 | `Firefly.Evlog` | Evlog request logging (`req.Evlog`) |

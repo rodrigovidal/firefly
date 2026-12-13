@@ -18,7 +18,7 @@ same host as your HTTP routes.
 - Generating Protobuf message types with `Grpc.Tools` (messages only, no generated service stubs)
 - Implementing a gRPC service in F# with the `grpcService { ... }` builder
 - Registering `unary` and `serverStream` methods
-- Serving gRPC alongside ordinary HTTP routes with `Grpc.service` (from the `Firefly.Grpc` package)
+- Serving gRPC alongside ordinary HTTP routes with `Grpc.mount` (from the `Firefly.Grpc` package)
 
 ## The proto contract
 
@@ -103,23 +103,24 @@ The message types (`HelloRequest`, `HelloReply`) come from the generated `Greet`
 ## Wiring gRPC into the app
 
 gRPC services don't replace your HTTP routes — they sit alongside them. Here a single `/health` HTTP
-route is defined the usual way, and the gRPC service is added to the app config with `Grpc.service`.
+route is defined the usual way, and the gRPC service is added to the same route table with `Grpc.mount`.
 
 ```fsharp
 let routes =
     Route.start
     |> Route.get "/health" (fun _ -> task { return Response.text "ok" })
+    |> Grpc.mount greeter
 
 let create () =
     let config =
         App.defaults
         |> App.port 5000
-        |> Grpc.service greeter
     (routes, config)
 ```
 
-`App.defaults` provides a baseline config, `App.port` sets the listening port, and `Grpc.service`
-registers the service. You can chain multiple `Grpc.service` calls to host more than one service.
+`Grpc.mount` adds each gRPC method as a `POST /greet.Greeter/<Method>` route, so global and route
+middleware (authentication, rate limiting, logging) apply to gRPC calls exactly as they do to HTTP
+routes. Chain several `Grpc.mount` calls to host more than one service.
 
 ## Startup
 

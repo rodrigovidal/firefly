@@ -15,11 +15,16 @@ let greeter = grpcService "greet.Greeter" {
     })
 }
 
+let routes =
+    Route.start
+    |> Route.middleware (Jwt.defaults secret |> Jwt.validate)   // applies to gRPC calls too
+    |> Grpc.mount greeter
+
 App.defaults
 |> App.https (Tls.pem "cert.pem" "key.pem")   // or App.protocols Protocol.Http2 for plaintext
-|> Grpc.service greeter
+|> App.run routes
 ```
 
-**Security:** gRPC calls run before Firefly's router, so Firefly middleware (`Jwt.validate`, `RateLimit`, `Cors`, ...) doesn't apply to them, and handlers can't yet read request metadata. Don't expose services that need per-caller authorization to untrusted networks; protect them at the transport level (mutual TLS, an authenticating gateway). `App.https` / `App.httpRedirect` do apply.
+gRPC methods are ordinary Firefly routes, so global middleware and any `Route.middleware` before `Grpc.mount` (auth, rate limiting, logging) apply to them. Handlers get a real `ServerCallContext` (metadata, deadline, cancellation, trailers), and `Grpc.request ctx` returns the Firefly `Request` behind the call.
 
 gRPC needs HTTP/2. Over HTTPS it's negotiated automatically; over plain HTTP use `App.protocols Protocol.Http2`.

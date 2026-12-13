@@ -79,52 +79,83 @@ let greeterService =
 
 ## Registering the Service
 
-Register gRPC services with `Grpc.service`:
+gRPC methods are ordinary Firefly routes. Add them to your route table with `Grpc.mount`:
 
 ```fsharp
-let config =
-    App.defaults
-    |> App.port 5000
-    |> Grpc.service greeterService
+let routes =
+    Route.start
+    |> Route.get "/health" (fun _ -> task { return Response.text "ok" })
+    |> Grpc.mount greeterService
 
 App.run routes config CancellationToken.None
+```
+
+Each method becomes a `POST /package.Service/Method` route. gRPC paths are absolute, so mount at the root of the route table: `Grpc.mount` inside a prefixed `Route.group` fails at startup with a clear error.
+
+Multiple services can be mounted:
+
+```fsharp
+Route.start
+|> Grpc.mount greeterService
+|> Grpc.mount orderService
 ```
 
 gRPC runs over HTTP/2. On a plain-HTTP listener there's no TLS handshake to negotiate the HTTP version, so Kestrel's default (HTTP/1.1 + HTTP/2) ends up serving HTTP/1.1 only and gRPC calls fail. Either serve HTTPS, where both versions are negotiated so REST routes keep working:
 
 ```fsharp
-App.defaults
-|> App.https (Tls.pem "cert.pem" "key.pem")
-|> Grpc.service greeterService
+App.defaults |> App.https (Tls.pem "cert.pem" "key.pem")
 ```
 
 or, for internal plaintext traffic, accept HTTP/2 only (h2c). That listener then refuses HTTP/1.1:
 
 ```fsharp
-App.defaults
-|> App.protocols Protocol.Http2
-|> Grpc.service greeterService
+App.defaults |> App.protocols Protocol.Http2
 ```
 
-Multiple gRPC services can be registered:
+A call made over HTTP/1.1 is refused with `426 Upgrade Required`.
+
+## Middleware and authentication
+
+Because gRPC methods are routes, everything that applies to your HTTP routes applies to them: global middleware (`App.middleware`), and any `Route.middleware` added before `Grpc.mount`:
 
 ```fsharp
-App.defaults
-|> Grpc.service greeterService
-|> Grpc.service orderService
-|> Grpc.service userService
+Route.start
+|> Route.middleware (Jwt.defaults secret |> Jwt.validate)
+|> Route.middleware (RateLimit.tokenBucket 100 10 (TimeSpan.FromSeconds 1.0) RateLimit.byIp)
+|> Grpc.mount orderService
 ```
 
-## Security: what does and doesn't apply to gRPC calls
+When a middleware rejects a call, the client receives its HTTP status, which gRPC clients translate: 401 becomes `Unauthenticated`, 403 `PermissionDenied`, 429 `Unavailable`, 404 `Unimplemented`.
 
-gRPC calls are answered before Firefly's router, so **Firefly middleware doesn't run for them**: not `Jwt.validate`, `RateLimit`, `Cors`, `Problem`, `Log` or anything added with `App.middleware` or `Route.middleware`. The `ServerCallContext` passed to handlers is currently not populated either, so a handler can't read request headers or metadata to authenticate the caller.
+Skip browser-only middleware such as `Csrf` for gRPC routes: gRPC clients don't send CSRF tokens. Keep it on a separate route group.
 
-What does apply:
+## The call context
 
-- `App.https` and `App.httpRedirect`: the redirect runs first in the pipeline, so plain-HTTP gRPC calls are redirected too.
-- Anything you add with `App.configure` *before* `Grpc.service`, since hooks run in order.
+Handlers receive a real `ServerCallContext`:
 
-Until gRPC calls go through the middleware chain, don't expose a gRPC service that needs per-caller authorization to untrusted networks. Put it on an internal network, or protect it at the transport level (mutual TLS, or a gateway that authenticates).
+| Member | What it holds |
+|---|---|
+| `RequestHeaders` | Request metadata (`-bin` keys decoded to bytes) |
+| `Deadline`, `CancellationToken` | From the client's `grpc-timeout`; cancelled on deadline or client disconnect |
+| `ResponseTrailers` | Extra trailers to send with the status |
+| `Status` | Set it to end a unary call with a non-OK status without throwing |
+| `Method`, `Host`, `Peer` | Call details |
+| `WriteResponseHeadersAsync` | Send response headers before the first message |
+
+`Grpc.request ctx` returns the Firefly `Request` behind the call, so you can use the same helpers as in HTTP handlers:
+
+```fsharp
+unary "GetOrder" (fun (req: GetOrderRequest) (ctx: ServerCallContext) -> task {
+    let claims = Jwt.claims (Grpc.request ctx)
+    // ...
+})
+```
+
+## Errors
+
+- Throw `RpcException(Status(StatusCode.NotFound, "..."))` to return a specific status and message.
+- Any other exception becomes `Unknown` with a generic message; the exception text is never sent to the client.
+- Exceeding the deadline returns `DeadlineExceeded`; messages over 4 MB return `ResourceExhausted`.
 
 ## Method Types
 
@@ -137,5 +168,5 @@ The service name in `grpcService "package.ServiceName"` must match the fully-qua
 
 ## How It Works
 
-Firefly maps gRPC methods to HTTP/2 POST handlers following the gRPC-over-HTTP/2 protocol. For `greeter.Greeter/SayHello`, a POST route is created at `/greeter.Greeter/SayHello` that handles the length-prefixed Protobuf wire format. The framework uses `MergeFrom`/`ToByteArray` on the generated message types for serialization.
+Firefly maps gRPC methods to HTTP/2 POST routes following the gRPC-over-HTTP/2 protocol. For `greeter.Greeter/SayHello`, a POST route is created at `/greeter.Greeter/SayHello` that handles the length-prefixed Protobuf wire format. The framework uses `MergeFrom`/`ToByteArray` on the generated message types for serialization.
 

@@ -104,6 +104,6 @@ type FireConfig = {
     ShutdownTimeout: TimeSpan option
     Services: ServiceRegistration list
     /// ASP.NET pipeline hooks, run in order before Firefly's router. This is how
-    /// opt-in packages (Firefly.Grpc, Evlog, ...) plug in without core knowing them.
+    /// opt-in packages (e.g. Firefly.Evlog) plug in without core knowing them.
     Configure: (IApplicationBuilder -> unit) list
 }

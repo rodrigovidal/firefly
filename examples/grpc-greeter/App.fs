@@ -19,10 +19,10 @@ let greeter = grpcService "greet.Greeter" {
 let routes =
     Route.start
     |> Route.get "/health" (fun _ -> task { return Response.text "ok" })
+    |> Grpc.mount greeter
 
 let create () =
     let config =
         App.defaults
         |> App.port 5000
-        |> Grpc.service greeter
     (routes, config)
