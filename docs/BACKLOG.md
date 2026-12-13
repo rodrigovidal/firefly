@@ -21,12 +21,16 @@ Firefly is part of a cohesive F# ecosystem:
 - [x] Response builders — text, html, json, stream, noContent, redirect, `badRequest`, `forbidden`, `unauthorized`, `notFound`
 - [x] Cookies — `Cookie.set`, signed cookies
 - [x] Static file serving — `Static.serve` with MIME detection
+- [x] Range requests: 206 / 416 / `If-Range` for `Static.serve`, `Response.file` and seekable streams
+- [x] HTTPS: `App.https` (PEM, PFX, X509, dev cert), `App.protocols` (h2c, HTTP/3), `App.httpRedirect`
 - [x] Content negotiation — `req.Accepts`, `req.ContentType`
 - [x] ETag / caching — `Response.etag`, `Response.cacheControl`, auto-ETag
-- [x] gRPC — `grpcService { unary; serverStream }` + `App.grpc`, served alongside HTTP
+- [x] gRPC — `grpcService { unary; serverStream }` + `Grpc.service` (Firefly.Grpc package), served alongside HTTP
 
 ### Middleware
-- [x] CORS, JWT (JWS + JWE), rate limiting (fixed window), request timeout
+- [x] CORS, JWT (JWS + JWE), request timeout
+- [x] Rate limiting: fixed window, sliding window, token bucket; `IRateLimiter` for custom stores; `RateLimiter.replicated` shares counts over `IPubSub`; RateLimit-* headers; stale-key pruning
+- [x] Problem Details (RFC 9457): `Problem` module + `App.problemDetails` (404s, empty error responses, unhandled exceptions, validation errors)
 - [x] Compression (gzip/brotli/auto), Request ID, Correlation ID, Secure headers
 - [x] CSRF, Session, Idempotency
 
@@ -83,6 +87,11 @@ Firefly is part of a cohesive F# ecosystem:
 - [x] Route-matching + framework-comparison benchmarks; JSON-validation benchmark vs FluentValidation
 - [x] Response pooling
 - [x] Live metrics dashboard — `App.dashboard "/dashboard"` (SSE-fed req rate, latency percentiles, errors, GC/memory/threads; no build, no deps)
+
+### Slim core
+- [x] Core (`Firefly.Server`) depends only on FSharp.Core + Flame; opt-in `Firefly.Grpc` (Grpc.Core.Api only), `Firefly.Jwt`, `Firefly.OpenTelemetry`, `Firefly.Evlog`
+- [x] `WebApplication.CreateSlimBuilder`; HTTPS/QUIC enabled only when used; no ASP.NET endpoint routing
+- [x] `App.configure` hooks compose (extension point for opt-in packages); one shared version in `src/Directory.Build.props`, publish packs every package incl. the CLI
 
 ## Next Up
 

@@ -28,14 +28,19 @@ jobs:
         env:
           TAG_VERSION: ${{ steps.version.outputs.VERSION }}
         run: |
-          PROJECT_VERSION=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/Firefly/Firefly.fsproj)
+          PROJECT_VERSION=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/Directory.Build.props)
           if [ "$PROJECT_VERSION" != "$TAG_VERSION" ]; then
-            echo "::error::Tag version ($TAG_VERSION) does not match Firefly.fsproj (<Version>$PROJECT_VERSION</Version>)"
+            echo "::error::Tag version ($TAG_VERSION) does not match src/Directory.Build.props (<Version>$PROJECT_VERSION</Version>)"
             exit 1
           fi
 
+      # Every package in src/ shares one version (src/Directory.Build.props):
+      # Firefly.Server, Firefly.Cli and the opt-in Firefly.Grpc / Jwt / OpenTelemetry / Evlog.
       - name: Pack
-        run: dotnet pack src/Firefly/Firefly.fsproj -c Release -o ./artifacts
+        run: |
+          for proj in src/*/*.fsproj; do
+            dotnet pack "$proj" -c Release -o ./artifacts
+          done
 
       - name: NuGet login (OIDC)
         id: login

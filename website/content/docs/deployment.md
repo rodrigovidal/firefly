@@ -49,6 +49,36 @@ let config =
     |> App.port 8080
 ```
 
+### HTTPS
+
+Serve TLS directly from Kestrel with a PEM certificate and key (as issued by Let's Encrypt), a PFX file, or a loaded `X509Certificate2`:
+
+```fsharp
+App.defaults
+|> App.host "0.0.0.0"
+|> App.port 443
+|> App.https (Tls.pem "/etc/certs/fullchain.pem" "/etc/certs/privkey.pem")
+|> App.httpRedirect 80      // plain HTTP on :80 gets a 308 to https://
+```
+
+| Source | Use |
+|---|---|
+| `Tls.pem certPath keyPath` | PEM chain + private key |
+| `Tls.pfx path password` | PKCS#12 file (`""` when unprotected) |
+| `Tls.certificate cert` | An `X509Certificate2` you loaded yourself (key vault, cert store) |
+| `Tls.devCert` | The ASP.NET Core dev certificate (`dotnet dev-certs https --trust`), local only |
+
+The certificate is loaded at startup, so a wrong path fails immediately instead of on the first request. Over HTTPS, HTTP/1.1 and HTTP/2 are negotiated automatically.
+
+To choose the protocols yourself, use `App.protocols`:
+
+```fsharp
+App.protocols Protocol.Http1AndHttp2AndHttp3   // HTTP/3 needs TLS and msquic on the host
+App.protocols Protocol.Http2                   // HTTP/2 without TLS (h2c), e.g. internal gRPC
+```
+
+If a reverse proxy or load balancer terminates TLS in front of the app, you don't need any of this.
+
 ### Graceful Shutdown
 
 Configure a shutdown timeout so in-flight requests can complete:
@@ -62,7 +92,29 @@ The server waits up to the specified duration for active requests to finish befo
 
 ### Error Handling
 
-Always configure a global error handler in production:
+`App.problemDetails` gives every error the same [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) JSON shape (`application/problem+json`): unmatched routes, empty 401/403/429 responses, and unhandled exceptions, which become a 500 that includes the exception message only in Development.
+
+```fsharp
+App.defaults |> App.problemDetails
+```
+
+```json
+{ "type": "about:blank", "title": "Not Found", "status": 404, "instance": "/nope", "traceId": "4bf92f..." }
+```
+
+Return your own problems from handlers with the `Problem` module:
+
+```fsharp
+Problem.ofStatus 409
+|> Problem.detail "Email already taken"
+|> Problem.extend "field" (box "email")
+|> Problem.toResponse
+
+// or the short form
+Problem.response 409 "Email already taken"
+```
+
+Responses that already have a body are left untouched. To handle errors yourself instead, configure a global error handler:
 
 ```fsharp
 App.defaults
@@ -171,14 +223,14 @@ services:
 
 ### OpenTelemetry
 
-Enable tracing and metrics with one line. `Telemetry.otlp` registers an OTLP
+Enable tracing and metrics with one line, using the opt-in `Firefly.OpenTelemetry` package. `Otlp.exporter` registers an OTLP
 exporter for Firefly's spans and metrics; the endpoint, headers, and protocol are
 read from the standard `OTEL_EXPORTER_OTLP_*` environment variables (default
 endpoint `http://localhost:4317`):
 
 ```fsharp
 App.defaults
-|> App.services [ Telemetry.otlp "my-service" ]
+|> App.services [ Otlp.exporter "my-service" ]
 |> App.middleware Telemetry.middleware
 ```
 

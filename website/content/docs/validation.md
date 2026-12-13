@@ -173,7 +173,11 @@ let createUser =
 Route.post "/users" createUser
 ```
 
-On validation failure, responds with 400 and `{ "errors": ["name: must be at least 1 character", ...] }`.
+On validation failure, responds with 400 and an `application/problem+json` body (RFC 9457) that lists the messages under `errors`:
+
+```json
+{ "type": "about:blank", "title": "Validation failed", "status": 400, "errors": ["name: must be at least 1 character"] }
+```
 
 ### Parsing Specific Sources
 

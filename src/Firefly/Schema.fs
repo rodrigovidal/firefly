@@ -72,12 +72,13 @@ module Schema =
             | false, _ -> None)
 
     /// Wraps a handler with schema validation. Auto-detects content type.
+    /// Invalid input gets a 400 `application/problem+json` response with an "errors" array.
     let validated (schema: Flame.Schema<'T>) (handler: 'T -> System.Threading.Tasks.Task<Response>) : Handler =
         fun req -> task {
             try
                 match! parse schema req with
                 | Ok value -> return! handler value
-                | Error errors -> return Response.json {| errors = errors |} |> Response.status 400
+                | Error errors -> return Problem.validation errors
             with ex ->
-                return Response.json {| errors = [$"invalid request: {ex.Message}"] |} |> Response.status 400
+                return Problem.validation [ $"invalid request: {ex.Message}" ]
         }

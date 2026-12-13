@@ -95,6 +95,16 @@ let viewImage (req: Request) = task {
 
 `Response.file` auto-detects the content type from the file extension (HTML, CSS, JS, JSON, PNG, JPEG, GIF, SVG, PDF, fonts, and more).
 
+### Range requests
+
+`Response.file`, `Static.serve` and any `Response.stream` over a seekable stream support HTTP range requests, so video players can seek and download managers can resume:
+
+- Responses advertise `Accept-Ranges: bytes` and send `Content-Length` and `Last-Modified`.
+- `Range: bytes=0-1023`, `bytes=1024-` and `bytes=-500` get `206 Partial Content` with a `Content-Range` header.
+- A range past the end of the file gets `416 Range Not Satisfiable`.
+- `If-Range` is honoured: if the file changed since the client's copy, it gets the full file.
+- Requests for several ranges at once get the full file with a 200, which RFC 9110 allows.
+
 ## Streaming Responses
 
 For dynamically generated content:

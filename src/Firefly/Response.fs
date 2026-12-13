@@ -71,10 +71,13 @@ module Response =
         | ".pdf" -> "application/pdf"
         | _ -> "application/octet-stream"
 
+    /// Streams a file. Supports `Range` requests (206 Partial Content), so it
+    /// works for video seeking and resumable downloads.
     let file (path: string) =
         let fullPath = Path.GetFullPath(path)
         { ok with Body = ResponseBody.Stream(File.OpenRead(fullPath)) }
         |> header "Content-Type" (getContentType fullPath)
+        |> header "Last-Modified" (File.GetLastWriteTimeUtc(fullPath).ToString("R"))
 
     let download (filename: string) (r: Response) =
         r |> header "Content-Disposition" $"attachment; filename=\"{filename}\""

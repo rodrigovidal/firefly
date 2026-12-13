@@ -13,15 +13,15 @@ let ``Telemetry source and meter names are Firefly`` () =
     Telemetry.meterName |> should equal "Firefly"
 
 [<Fact>]
-let ``Telemetry.otlp returns a raw service registration`` () =
-    match Telemetry.otlp "svc" with
+let ``Otlp.exporter returns a raw service registration`` () =
+    match Otlp.exporter "svc" with
     | RawConfigure _ -> ()
     | other -> failwithf "expected RawConfigure, got %A" other
 
 [<Fact>]
-let ``Telemetry.otlp registers tracer and meter providers`` () =
+let ``Otlp.exporter registers tracer and meter providers`` () =
     let services = ServiceCollection()
-    match Telemetry.otlp "test-service" with
+    match Otlp.exporter "test-service" with
     | RawConfigure configure -> configure services
     | _ -> failwith "expected RawConfigure"
     use provider = services.BuildServiceProvider()

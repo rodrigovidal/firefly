@@ -24,5 +24,5 @@ let create () =
     let config =
         App.defaults
         |> App.port 5000
-        |> App.grpc greeter
+        |> Grpc.service greeter
     (routes, config)

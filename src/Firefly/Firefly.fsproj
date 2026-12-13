@@ -8,12 +8,8 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <ParallelCompilation>true</ParallelCompilation>
     <PackageId>Firefly.Server</PackageId>
-    <Version>0.1.0-alpha.3</Version>
-    <Authors>Rodrigo Vidal</Authors>
     <Description>A minimal F# web framework built on Kestrel</Description>
     <PackageTags>fsharp;web;framework;kestrel;api</PackageTags>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <RepositoryUrl>https://github.com/rodrigovidal/firefly</RepositoryUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
   <ItemGroup>
@@ -28,17 +24,19 @@
     <Compile Include="Trie.fs" />
     <Compile Include="Route.fs" />
     <Compile Include="Internal.fs" />
+    <Compile Include="Problem.fs" />
+    <Compile Include="Tls.fs" />
     <Compile Include="Log.fs" />
     <Compile Include="Telemetry.fs" />
     <Compile Include="Static.fs" />
     <Compile Include="Upload.fs" />
     <Compile Include="Timeout.fs" />
+    <Compile Include="PubSub.fs" />
     <Compile Include="RateLimit.fs" />
     <Compile Include="OpenApi.fs" />
     <Compile Include="Validate.fs" />
     <Compile Include="Schema.fs" />
     <Compile Include="Db.fs" />
-    <Compile Include="Jwt.fs" />
     <Compile Include="Negotiate.fs" />
     <Compile Include="Compress.fs" />
     <Compile Include="Cache.fs" />
@@ -56,7 +54,6 @@
     <Compile Include="View/View.fs" />
     <Compile Include="Vite.fs" />
     <Compile Include="Middleware.fs" />
-    <Compile Include="Evlog.fs" />
     <Compile Include="Idempotent.fs" />
     <Compile Include="Redirect.fs" />
     <Compile Include="Pagination.fs" />
@@ -64,10 +61,8 @@
     <Compile Include="Hateoas.fs" />
     <Compile Include="Bulk.fs" />
     <Compile Include="Sse.fs" />
-    <Compile Include="PubSub.fs" />
     <Compile Include="WebSocket.fs" />
     <Compile Include="Presence.fs" />
-    <Compile Include="Grpc.fs" />
     <Compile Include="Env.fs" />
     <Compile Include="Dashboard.fs" />
     <Compile Include="App.fs" />
@@ -80,16 +75,9 @@
     <None Include="../../README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Evlog" Version="0.0.1-beta" />
-    <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.16.0" />
-    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.16.0" />
-    <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.16.0" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="FSharp.Core" Version="10.0.100" />
     <PackageReference Include="Flame" Version="0.1.0-alpha.12" />
-    <PackageReference Include="Grpc.AspNetCore.Server" Version="2.71.0" />
-    <PackageReference Include="Grpc.AspNetCore.Server.Reflection" Version="2.71.0" />
-    <PackageReference Include="Google.Protobuf" Version="3.30.2" />
   </ItemGroup>
 </Project>

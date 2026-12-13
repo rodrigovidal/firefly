@@ -9,6 +9,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Firefly/Firefly.fsproj" />
+    <ProjectReference Include="../../src/Firefly.Grpc/Firefly.Grpc.fsproj" />
     <ProjectReference Include="Protos.Generated/Protos.Generated.csproj" />
   </ItemGroup>
 </Project>

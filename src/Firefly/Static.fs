@@ -27,6 +27,8 @@ module Static =
         | true, ct -> ct
         | false, _ -> "application/octet-stream"
 
+    /// Serves files under `rootDir`. Supports `Range` / `If-Range` (206 Partial
+    /// Content) for video seeking and resumable downloads.
     let serve (rootDir: string) : Handler =
         let absRoot =
             let p = Path.GetFullPath(rootDir)
@@ -39,9 +41,11 @@ module Static =
                 return Response.notFound
             elif File.Exists(fullPath) then
                 let stream = File.OpenRead(fullPath)
+                let lastModified = File.GetLastWriteTimeUtc(fullPath).ToString("R")
                 return
                     Response.stream stream
                     |> Response.header "Content-Type" (getContentType filePath)
+                    |> Response.header "Last-Modified" lastModified
             else
                 return Response.notFound
         }

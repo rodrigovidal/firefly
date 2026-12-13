@@ -18,7 +18,7 @@ same host as your HTTP routes.
 - Generating Protobuf message types with `Grpc.Tools` (messages only, no generated service stubs)
 - Implementing a gRPC service in F# with the `grpcService { ... }` builder
 - Registering `unary` and `serverStream` methods
-- Serving gRPC alongside ordinary HTTP routes with `App.grpc`
+- Serving gRPC alongside ordinary HTTP routes with `Grpc.service` (from the `Firefly.Grpc` package)
 
 ## The proto contract
 
@@ -103,7 +103,7 @@ The message types (`HelloRequest`, `HelloReply`) come from the generated `Greet`
 ## Wiring gRPC into the app
 
 gRPC services don't replace your HTTP routes — they sit alongside them. Here a single `/health` HTTP
-route is defined the usual way, and the gRPC service is added to the app config with `App.grpc`.
+route is defined the usual way, and the gRPC service is added to the app config with `Grpc.service`.
 
 ```fsharp
 let routes =
@@ -114,12 +114,12 @@ let create () =
     let config =
         App.defaults
         |> App.port 5000
-        |> App.grpc greeter
+        |> Grpc.service greeter
     (routes, config)
 ```
 
-`App.defaults` provides a baseline config, `App.port` sets the listening port, and `App.grpc`
-registers the service. You can chain multiple `App.grpc` calls to host more than one service.
+`App.defaults` provides a baseline config, `App.port` sets the listening port, and `Grpc.service`
+registers the service. You can chain multiple `Grpc.service` calls to host more than one service.
 
 ## Startup
 

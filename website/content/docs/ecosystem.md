@@ -83,7 +83,7 @@ let proxyHandler (client: IFlareClient) (req: Request) = task {
 
 ## Firefly + Evlog
 
-Evlog provides structured logging that integrates with Firefly's request lifecycle:
+Evlog provides structured logging that integrates with Firefly's request lifecycle through the opt-in `Firefly.Evlog` package (`dotnet add package Firefly.Evlog`):
 
 ```fsharp
 // Firefly's Evlog module is available for logging within handlers
@@ -190,11 +190,13 @@ Each library is independently versioned and published as a NuGet package. Only a
 
 ```xml
 <ItemGroup>
-    <PackageReference Include="Firefly" Version="0.1.0" />
-    <PackageReference Include="Flame" Version="0.1.0" />
+    <PackageReference Include="Firefly.Server" Version="0.1.0-*" />
     <!-- Optional -->
+    <PackageReference Include="Firefly.Grpc" Version="0.1.0-*" />
+    <PackageReference Include="Firefly.Jwt" Version="0.1.0-*" />
+    <PackageReference Include="Firefly.OpenTelemetry" Version="0.1.0-*" />
+    <PackageReference Include="Firefly.Evlog" Version="0.1.0-*" />
     <PackageReference Include="Flare" Version="0.1.0" />
-    <PackageReference Include="Evlog" Version="0.1.0" />
     <PackageReference Include="Rhinox" Version="0.1.0" />
 </ItemGroup>
 ```

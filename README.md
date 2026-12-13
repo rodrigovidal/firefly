@@ -1,4 +1,4 @@
-# Fire
+# Firefly
 
 A minimal F# web framework built on Kestrel.
 
@@ -7,6 +7,15 @@ A minimal F# web framework built on Kestrel.
 ```bash
 dotnet add package Firefly.Server
 ```
+
+The core package depends only on FSharp.Core and [Flame](https://www.nuget.org/packages/Flame) (validation). Everything with third-party dependencies is a separate, opt-in package:
+
+| Package | Adds |
+|---|---|
+| `Firefly.Grpc` | gRPC services next to your HTTP routes (`Grpc.service`) |
+| `Firefly.Jwt` | JWT bearer-token validation (`Jwt.validate`) |
+| `Firefly.OpenTelemetry` | OTLP export of traces and metrics (`Otlp.exporter`) |
+| `Firefly.Evlog` | Evlog request logging (`req.Evlog`) |
 
 ## Quick Start
 
@@ -154,7 +163,7 @@ App.defaults
 | `Log` | `Log.toConsole`, `Log.toLogger logger`, `Log.withOutput fn` |
 | `Timeout` | `Timeout.after timespan` |
 | `RateLimit` | `RateLimit.fixedWindow maxReqs window keyFn` |
-| `Jwt` | `Jwt.defaults key \|> Jwt.issuer "..." \|> Jwt.validate` |
+| `Jwt` (Firefly.Jwt) | `Jwt.defaults key \|> Jwt.issuer "..." \|> Jwt.validate` |
 | `RequestId` | `RequestId.middleware` |
 | `CorrelationId` | `CorrelationId.middleware` |
 
@@ -244,7 +253,7 @@ do! TestClient.stop client
 
 ### Developer Experience
 
-Fire now ships the first pieces of an opinionated Phoenix-style dev loop:
+Firefly ships the first pieces of an opinionated Phoenix-style dev loop:
 
 ```fsharp
 let config =

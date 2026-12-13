@@ -1,0 +1,10 @@
+<Project>
+  <!-- Shared by every package in src/: one version for the whole Firefly family,
+       so Firefly.Server, Firefly.Cli and the opt-in packages always release together. -->
+  <PropertyGroup>
+    <Version>0.1.0-alpha.3</Version>
+    <Authors>Rodrigo Vidal</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/rodrigovidal/firefly</RepositoryUrl>
+  </PropertyGroup>
+</Project>

@@ -6,7 +6,15 @@ open System.Threading.Tasks
 open Grpc.Core
 open Microsoft.AspNetCore.Builder
 open Microsoft.AspNetCore.Http
-open Microsoft.AspNetCore.Routing
+
+type GrpcMethod =
+    | GrpcUnary of name: string * handler: (obj -> ServerCallContext -> Task<obj>) * requestType: Type * responseType: Type
+    | GrpcServerStream of name: string * handler: (obj -> obj -> ServerCallContext -> Task) * requestType: Type * responseType: Type
+
+type GrpcServiceConfig = {
+    ServiceName: string
+    Methods: GrpcMethod list
+}
 
 [<RequireQualifiedAccess>]
 module GrpcRuntime =
@@ -53,9 +61,9 @@ module GrpcRuntime =
         do! ctx.Response.Body.WriteAsync(payload)
     }
 
-    let mapEndpoints (app: IEndpointRouteBuilder) (config: GrpcServiceConfig) =
-        let reqMarshaller = buildMarshaller
-        for m in config.Methods do
+    /// One RequestDelegate per gRPC method, keyed by its `/package.Service/Method` path.
+    let handlers (config: GrpcServiceConfig) : (string * RequestDelegate) list =
+        [ for m in config.Methods do
             match m with
             | GrpcUnary(name, handler, reqType, _respType) ->
                 let path = $"/{config.ServiceName}/{name}"
@@ -67,14 +75,14 @@ module GrpcRuntime =
                     let mergeFrom = reqType.GetMethod("MergeFrom", [| typeof<byte[]> |])
                     mergeFrom.Invoke(msg, [| box bytes |]) |> ignore
                     msg
-                app.MapPost(path, RequestDelegate(fun ctx -> task {
+                path, RequestDelegate(fun ctx -> task {
                     ctx.Response.ContentType <- "application/grpc"
                     ctx.Response.AppendTrailer("grpc-status", "0")
                     let! reqMsg = readGrpcMessage ctx fromBytes
                     let callContext = Unchecked.defaultof<ServerCallContext>
                     let! respMsg = handler reqMsg callContext
                     do! writeGrpcMessage ctx toBytes respMsg
-                })) |> ignore
+                })
             | GrpcServerStream(name, handler, reqType, _respType) ->
                 let path = $"/{config.ServiceName}/{name}"
                 let toBytes (msg: obj) : byte[] =
@@ -85,7 +93,7 @@ module GrpcRuntime =
                     let mergeFrom = reqType.GetMethod("MergeFrom", [| typeof<byte[]> |])
                     mergeFrom.Invoke(msg, [| box bytes |]) |> ignore
                     msg
-                app.MapPost(path, RequestDelegate(fun ctx -> task {
+                path, RequestDelegate(fun ctx -> task {
                     ctx.Response.ContentType <- "application/grpc"
                     ctx.Response.AppendTrailer("grpc-status", "0")
                     let! reqMsg = readGrpcMessage ctx fromBytes
@@ -98,7 +106,18 @@ module GrpcRuntime =
                             and set(_) = ()
                     }
                     do! handler reqMsg (box streamWriter) callContext
-                })) |> ignore
+                }) ]
+
+    /// Branches POSTs to a known method path off to its handler; everything else
+    /// continues to Firefly's router. Exact path match, no endpoint routing needed.
+    let mount (app: IApplicationBuilder) (config: GrpcServiceConfig) =
+        let table = Collections.Generic.Dictionary<string, RequestDelegate>(StringComparer.Ordinal)
+        for (path, handler) in handlers config do
+            table.[path] <- handler
+        let isGrpcCall (ctx: HttpContext) =
+            HttpMethods.IsPost ctx.Request.Method && table.ContainsKey(ctx.Request.Path.Value)
+        app.MapWhen(Func<HttpContext, bool>(isGrpcCall), fun branch ->
+            branch.Run(RequestDelegate(fun ctx -> table.[ctx.Request.Path.Value].Invoke(ctx)))) |> ignore
 
 type GrpcServiceBuilder(serviceName: string) =
     member _.Yield(_) = { ServiceName = serviceName; Methods = [] }
@@ -122,3 +141,18 @@ type GrpcServiceBuilder(serviceName: string) =
 [<AutoOpen>]
 module GrpcCE =
     let grpcService (serviceName: string) = GrpcServiceBuilder(serviceName)
+
+[<RequireQualifiedAccess>]
+module Grpc =
+    /// Serve a gRPC service alongside your HTTP routes:
+    ///
+    ///   App.defaults |> App.https (Tls.pem "cert.pem" "key.pem") |> Grpc.service greeter
+    ///
+    /// gRPC needs HTTP/2: serve HTTPS, or use `App.protocols Protocol.Http2` for plaintext.
+    ///
+    /// Security: calls are answered before Firefly's router, so Firefly middleware
+    /// (Jwt, RateLimit, Cors, ...) does NOT run for them, and the ServerCallContext
+    /// handlers receive is not populated. Don't expose services that need per-caller
+    /// authorization to untrusted networks; protect them at the transport level.
+    let service (svc: GrpcServiceConfig) (config: FireConfig) : FireConfig =
+        config |> App.configure (fun app -> GrpcRuntime.mount app svc)

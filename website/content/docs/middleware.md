@@ -41,7 +41,11 @@ The middleware handles preflight `OPTIONS` requests automatically, returning 204
 
 ## JWT Authentication
 
-Validates JWT tokens from the `Authorization: Bearer <token>` header.
+Validates JWT tokens from the `Authorization: Bearer <token>` header. JWT lives in the opt-in `Firefly.Jwt` package, so the core doesn't depend on Microsoft.IdentityModel:
+
+```bash
+dotnet add package Firefly.Jwt
+```
 
 ```fsharp
 let jwtConfig =
@@ -74,7 +78,13 @@ Returns 401 with `{ "error": "invalid token" }` on validation failure and `{ "er
 
 ## Rate Limiting
 
-Fixed-window rate limiting with configurable key function:
+Three algorithms, each with a key function that decides who shares a quota:
+
+| Middleware | Behaviour |
+|---|---|
+| `RateLimit.fixedWindow max window key` | At most `max` requests per aligned window. Simple, but allows a burst of up to 2x at a window boundary. |
+| `RateLimit.slidingWindow max window key` | Weights the previous window by how much it still overlaps, which smooths out that boundary burst. Good default. |
+| `RateLimit.tokenBucket capacity refill period key` | Bursts up to `capacity`, then a steady `refill` per `period`. |
 
 ```fsharp
 // 100 requests per minute, keyed by IP address
@@ -94,7 +104,33 @@ let byApiKey (req: Request) =
 RateLimit.fixedWindow 1000 (TimeSpan.FromHours 1.0) byApiKey
 ```
 
-Returns 429 with a `Retry-After` header when the limit is exceeded.
+Returns 429 with a `Retry-After` header when the limit is exceeded. Every response carries `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` headers.
+
+Token bucket, for an API that tolerates short bursts:
+
+```fsharp
+// Burst of 20, then 5 requests per second
+RateLimit.tokenBucket 20 5 (TimeSpan.FromSeconds 1.0) RateLimit.byIp
+```
+
+### Across multiple instances
+
+The built-in limiters keep counts in process memory, so each instance enforces its own limit. To share one limit across a cluster, use `RateLimiter.replicated` over the same `IPubSub` backplane that `WsHub` and `Presence` use:
+
+```fsharp
+let limiter = RateLimiter.replicated pubsub "api" 100 (TimeSpan.FromMinutes 1.0)
+
+App.defaults |> App.middleware (RateLimit.limit limiter RateLimit.byIp)
+```
+
+Each instance publishes the hits it accepts and counts the hits others publish. It's eventually consistent: during a burst spread over several instances at once, the cluster can briefly exceed the limit by the messages still in flight. When the limit must be exact (billing, abuse protection), implement `IRateLimiter` over a shared atomic store such as Redis:
+
+```fsharp
+type IRateLimiter =
+    abstract Acquire: key: string -> ValueTask<RateLimitDecision>
+```
+
+and pass it to `RateLimit.limit`.
 
 ## Timeout
 
@@ -367,13 +403,13 @@ Records metrics:
 | `firefly.http.duration` | Histogram | Request duration in ms |
 | `firefly.http.active_requests` | UpDownCounter | Currently active requests |
 
-Export over OTLP in one line. `Telemetry.otlp` reads the endpoint, headers, and
+`Telemetry.middleware` is in the core and only uses .NET's built-in `ActivitySource` and `Meter`. To export over OTLP, add the `Firefly.OpenTelemetry` package (`dotnet add package Firefly.OpenTelemetry`). `Otlp.exporter` reads the endpoint, headers, and
 protocol from the standard `OTEL_EXPORTER_OTLP_*` environment variables (default
 endpoint `http://localhost:4317`):
 
 ```fsharp
 App.defaults
-|> App.services [ Telemetry.otlp "my-service" ]
+|> App.services [ Otlp.exporter "my-service" ]
 |> App.middleware Telemetry.middleware
 ```
 
@@ -420,7 +456,7 @@ Restrict request body size:
 Route.middleware (Upload.maxSize (10L * 1024L * 1024L))
 ```
 
-Returns 413 Payload Too Large if the `Content-Length` exceeds the limit.
+Returns 413 Payload Too Large, as an `application/problem+json` body, if the `Content-Length` exceeds the limit.
 
 ## Writing Custom Middleware
 

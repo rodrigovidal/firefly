@@ -7,7 +7,11 @@ order: 3
 
 # gRPC
 
-Firefly includes a gRPC server with a computation expression for defining services.
+The opt-in `Firefly.Grpc` package adds a gRPC server with a computation expression for defining services. It isn't part of the core package, so apps that don't use gRPC don't carry its dependencies.
+
+```bash
+dotnet add package Firefly.Grpc
+```
 
 ## Setup
 
@@ -75,25 +79,52 @@ let greeterService =
 
 ## Registering the Service
 
-Register gRPC services with `App.grpc`:
+Register gRPC services with `Grpc.service`:
 
 ```fsharp
 let config =
     App.defaults
     |> App.port 5000
-    |> App.grpc greeterService
+    |> Grpc.service greeterService
 
 App.run routes config CancellationToken.None
+```
+
+gRPC runs over HTTP/2. On a plain-HTTP listener there's no TLS handshake to negotiate the HTTP version, so Kestrel's default (HTTP/1.1 + HTTP/2) ends up serving HTTP/1.1 only and gRPC calls fail. Either serve HTTPS, where both versions are negotiated so REST routes keep working:
+
+```fsharp
+App.defaults
+|> App.https (Tls.pem "cert.pem" "key.pem")
+|> Grpc.service greeterService
+```
+
+or, for internal plaintext traffic, accept HTTP/2 only (h2c). That listener then refuses HTTP/1.1:
+
+```fsharp
+App.defaults
+|> App.protocols Protocol.Http2
+|> Grpc.service greeterService
 ```
 
 Multiple gRPC services can be registered:
 
 ```fsharp
 App.defaults
-|> App.grpc greeterService
-|> App.grpc orderService
-|> App.grpc userService
+|> Grpc.service greeterService
+|> Grpc.service orderService
+|> Grpc.service userService
 ```
+
+## Security: what does and doesn't apply to gRPC calls
+
+gRPC calls are answered before Firefly's router, so **Firefly middleware doesn't run for them**: not `Jwt.validate`, `RateLimit`, `Cors`, `Problem`, `Log` or anything added with `App.middleware` or `Route.middleware`. The `ServerCallContext` passed to handlers is currently not populated either, so a handler can't read request headers or metadata to authenticate the caller.
+
+What does apply:
+
+- `App.https` and `App.httpRedirect`: the redirect runs first in the pipeline, so plain-HTTP gRPC calls are redirected too.
+- Anything you add with `App.configure` *before* `Grpc.service`, since hooks run in order.
+
+Until gRPC calls go through the middleware chain, don't expose a gRPC service that needs per-caller authorization to untrusted networks. Put it on an internal network, or protect it at the transport level (mutual TLS, or a gateway that authenticates).
 
 ## Method Types
 
@@ -106,5 +137,5 @@ The service name in `grpcService "package.ServiceName"` must match the fully-qua
 
 ## How It Works
 
-Firefly maps gRPC methods to HTTP/2 POST endpoints following the gRPC-over-HTTP/2 protocol. For `greeter.Greeter/SayHello`, a POST route is created at `/greeter.Greeter/SayHello` that handles the length-prefixed Protobuf wire format. The framework uses `MergeFrom`/`ToByteArray` on the generated message types for serialization.
+Firefly maps gRPC methods to HTTP/2 POST handlers following the gRPC-over-HTTP/2 protocol. For `greeter.Greeter/SayHello`, a POST route is created at `/greeter.Greeter/SayHello` that handles the length-prefixed Protobuf wire format. The framework uses `MergeFrom`/`ToByteArray` on the generated message types for serialization.
 

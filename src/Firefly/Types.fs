@@ -2,7 +2,6 @@ namespace Firefly
 
 open System
 open System.Threading.Tasks
-open Grpc.Core
 open Microsoft.AspNetCore.Builder
 open Microsoft.Extensions.DependencyInjection
 
@@ -71,23 +70,40 @@ module Service =
     let raw (fn: IServiceCollection -> unit) =
         RawConfigure fn
 
-type GrpcMethod =
-    | GrpcUnary of name: string * handler: (obj -> ServerCallContext -> Task<obj>) * requestType: Type * responseType: Type
-    | GrpcServerStream of name: string * handler: (obj -> obj -> ServerCallContext -> Task) * requestType: Type * responseType: Type
+/// HTTP versions a listener accepts. Without TLS, HTTP/2 needs `Http2` alone
+/// (prior knowledge / h2c): browsers can't negotiate it, but gRPC clients can.
+[<RequireQualifiedAccess>]
+type Protocol =
+    | Http1
+    | Http2
+    | Http1AndHttp2
+    /// HTTP/3 needs TLS and QUIC support on the host (msquic); Kestrel falls back
+    /// to HTTP/1.1 + HTTP/2 where QUIC isn't available.
+    | Http1AndHttp2AndHttp3
 
-type GrpcServiceConfig = {
-    ServiceName: string
-    Methods: GrpcMethod list
-}
+/// Where the HTTPS certificate comes from.
+type TlsCertificate =
+    /// The ASP.NET Core development certificate (`dotnet dev-certs https --trust`).
+    | DevCertificate
+    | PfxFile of path: string * password: string
+    | PemFiles of certPath: string * keyPath: string
+    | Certificate of System.Security.Cryptography.X509Certificates.X509Certificate2
 
 type FireConfig = {
     Port: int
     Host: string
+    /// When set, the main listener serves HTTPS.
+    Tls: TlsCertificate option
+    /// None = Kestrel's default (HTTP/1.1 + HTTP/2, the latter over TLS only).
+    Protocols: Protocol option
+    /// Extra plain-HTTP port that redirects to HTTPS (needs Tls).
+    HttpRedirectPort: int option
     OnError: (exn -> Request -> Task<Response>) option
     NotFound: (Request -> Task<Response>) option
     Middlewares: Middleware list
     ShutdownTimeout: TimeSpan option
     Services: ServiceRegistration list
-    Configure: (IApplicationBuilder -> unit) option
-    GrpcServices: GrpcServiceConfig list
+    /// ASP.NET pipeline hooks, run in order before Firefly's router. This is how
+    /// opt-in packages (Firefly.Grpc, Evlog, ...) plug in without core knowing them.
+    Configure: (IApplicationBuilder -> unit) list
 }
