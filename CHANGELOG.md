@@ -2,9 +2,9 @@
 
 All notable changes to Firefly. The packages in `src/` share one version.
 
-## Unreleased
+## 0.1.0-alpha.4
 
-The last version on nuget.org is `0.1.0-alpha.2`. The `v0.1.0-alpha.3` tag exists, but its publish run failed, so everything below is unreleased.
+Everything since `0.1.0-alpha.2`, the last version on nuget.org. (`v0.1.0-alpha.3` was tagged, but its publish run failed and nothing was released.)
 
 ### Breaking
 

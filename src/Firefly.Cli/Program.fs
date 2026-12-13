@@ -68,6 +68,19 @@ let private tryFindRepoFireProject (startingDir: string) =
 let private fireProjectPath () =
     tryFindRepoFireProject(Environment.CurrentDirectory)
 
+/// The Firefly.Server version new apps reference: this CLI's own version, since
+/// every package in src/ ships with one shared version (src/Directory.Build.props).
+let private fireflyVersion =
+    let attr =
+        System.Reflection.Assembly.GetExecutingAssembly()
+            .GetCustomAttributes(typeof<System.Reflection.AssemblyInformationalVersionAttribute>, false)
+        |> Array.tryHead
+        |> Option.map (fun a -> (a :?> System.Reflection.AssemblyInformationalVersionAttribute).InformationalVersion)
+    match attr with
+    // Drop SourceLink's "+<commit>" build metadata.
+    | Some v -> v.Split('+').[0]
+    | None -> "*"
+
 let private fireReferenceItems () =
     match fireProjectPath () with
     | Some projectPath ->
@@ -76,8 +89,8 @@ let private fireReferenceItems () =
     <ProjectReference Include="{normalized}" />
   </ItemGroup>"""
     | None ->
-        """  <ItemGroup>
-    <PackageReference Include="Firefly.Server" Version="0.1.0-alpha.3" />
+        $"""  <ItemGroup>
+    <PackageReference Include="Firefly.Server" Version="{fireflyVersion}" />
   </ItemGroup>"""
 
 let private fireTestReferenceItems () =
@@ -88,8 +101,8 @@ let private fireTestReferenceItems () =
     <ProjectReference Include="{projectPath}" />
   </ItemGroup>"""
     | None ->
-        """  <ItemGroup>
-    <PackageReference Include="Firefly.Server" Version="0.1.0-alpha.3" />
+        $"""  <ItemGroup>
+    <PackageReference Include="Firefly.Server" Version="{fireflyVersion}" />
   </ItemGroup>"""
 
 let private writeFile (path: string) (contents: string) =
