@@ -67,7 +67,7 @@ let createShortUrl : Handler = fun req -> task {
         store.[code] <- entry
         return Response.json {| code = code; shortUrl = $"/{code}"; originalUrl = input.Url |} |> Response.status 201
     | Error errors ->
-        return Response.json {| errors = errors |} |> Response.status 400
+        return Problem.validation errors
 }
 ```
 
@@ -83,7 +83,7 @@ let redirectToUrl : Handler = fun req -> task {
         store.[code] <- { entry with Clicks = entry.Clicks + 1 }
         return Response.ok |> Response.redirect entry.Url 302
     | false, _ ->
-        return Response.json {| error = "short URL not found" |} |> Response.status 404
+        return Problem.response 404 "short URL not found"
 }
 ```
 
@@ -103,11 +103,11 @@ let custom404 : Handler = fun _req -> task {
 
 ## Routes, groups, and rate limiting
 
-Routes are built with the `Route.*` combinators. The `/api` group shares a rate-limit middleware (10 requests per minute, keyed by IP). The final `/:code` route handles redirects.
+Routes are built with the `Route.*` combinators. The `/api` group shares a token-bucket rate limit keyed by IP: bursts of up to 10 requests, then one every 6 seconds. The final `/:code` route handles redirects.
 
 ```fsharp
 let createRateLimit =
-    RateLimit.fixedWindow 10 (TimeSpan.FromMinutes 1.0) RateLimit.byIp
+    RateLimit.tokenBucket 10 1 (TimeSpan.FromSeconds 6.0) RateLimit.byIp
 
 let routes =
     Route.start

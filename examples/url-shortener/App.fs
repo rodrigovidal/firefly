@@ -86,7 +86,7 @@ let createWith (generateCode: unit -> string) =
             store.[code] <- entry
             return Response.json {| code = code; shortUrl = $"/{code}"; originalUrl = input.Url |} |> Response.status 201
         | Error errors ->
-            return Response.json {| errors = errors |} |> Response.status 400
+            return Problem.validation errors
     }
 
     let getStats : Handler = fun _req -> task {
@@ -100,7 +100,7 @@ let createWith (generateCode: unit -> string) =
         | true, entry ->
             return Response.json entry
         | false, _ ->
-            return Response.json {| error = "not found" |} |> Response.status 404
+            return Problem.response 404 "not found"
     }
 
     let redirectToUrl : Handler = fun req -> task {
@@ -110,7 +110,7 @@ let createWith (generateCode: unit -> string) =
             store.[code] <- { entry with Clicks = entry.Clicks + 1 }
             return Response.ok |> Response.redirect entry.Url 302
         | false, _ ->
-            return Response.json {| error = "short URL not found" |} |> Response.status 404
+            return Problem.response 404 "short URL not found"
     }
 
     let custom404 : Handler = fun _req -> task {
@@ -119,8 +119,9 @@ let createWith (generateCode: unit -> string) =
             |> Response.status 404
     }
 
+    // Bursts of up to 10 short URLs, then one every 6 seconds (10/min sustained).
     let createRateLimit =
-        RateLimit.fixedWindow 10 (TimeSpan.FromMinutes 1.0) RateLimit.byIp
+        RateLimit.tokenBucket 10 1 (TimeSpan.FromSeconds 6.0) RateLimit.byIp
 
     let routes =
         Route.start

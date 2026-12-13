@@ -33,7 +33,7 @@ let routes =
         use conn = openDb req
         match Db.getById conn id with
         | Some todo -> return Response.json todo
-        | None -> return Response.json {| error = "not found" |} |> Response.status 404
+        | None -> return Problem.response 404 "todo not found"
     })
     |> Route.post "/api/todos" (fun (req: Request) -> task {
         match! Schema.parseRequest createTodoSchema req with
@@ -42,7 +42,7 @@ let routes =
             let todo = Db.create conn input.Title
             return Response.json todo |> Response.status 201
         | Error errors ->
-            return Response.json {| errors = errors |} |> Response.status 400
+            return Problem.validation errors
     })
     |> Route.put "/api/todos/%i" (fun (id: int) (req: Request) -> task {
         match! Schema.parseRequest updateTodoSchema req with
@@ -50,14 +50,14 @@ let routes =
             use conn = openDb req
             match Db.update conn id input.Title input.Completed with
             | Some todo -> return Response.json todo
-            | None -> return Response.json {| error = "not found" |} |> Response.status 404
+            | None -> return Problem.response 404 "todo not found"
         | Error errors ->
-            return Response.json {| errors = errors |} |> Response.status 400
+            return Problem.validation errors
     })
     |> Route.delete "/api/todos/%i" (fun (id: int) (req: Request) -> task {
         use conn = openDb req
         if Db.delete conn id then return Response.noContent
-        else return Response.json {| error = "not found" |} |> Response.status 404
+        else return Problem.response 404 "todo not found"
     })
 
 let create (dbPath: string) =
@@ -72,7 +72,5 @@ let create (dbPath: string) =
         |> App.middleware Cors.allowAll
         |> App.middleware Log.toConsole
         |> App.services [ Service.transientFactory (fun _ -> Db.connect connectionString) ]
-        |> App.notFound (fun _ -> task {
-            return Response.json {| error = "not found" |} |> Response.status 404
-        })
+        |> App.problemDetails
     (routes, config)

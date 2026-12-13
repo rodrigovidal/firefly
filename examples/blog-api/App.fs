@@ -40,11 +40,9 @@ let createCommentSchema = schema {
 // Helpers
 // ---------------------------------------------------------------------------
 
-let badRequest msg =
-    Response.json {| error = msg |} |> Response.status 400
+let badRequest msg = Problem.response 400 msg
 
-let notFoundJson msg =
-    Response.json {| error = msg |} |> Response.status 404
+let notFoundJson msg = Problem.response 404 msg
 
 let computeETag (post: Post) =
     let hash = HashCode.Combine(post.Id, post.Title, post.Body, post.CreatedAt)
@@ -170,7 +168,7 @@ let create () =
                     |> Response.status 201
                     |> Response.header "Location" $"/api/posts/{id}"
             | Error errors ->
-                return Response.json {| errors = errors |} |> Response.status 400
+                return Problem.validation errors
         }
 
     let listComments (postId: int) =
@@ -207,7 +205,7 @@ let create () =
                         |> Response.status 201
                         |> Response.header "Location" $"/api/posts/{postId}/comments/{id}"
                 | Error errors ->
-                    return Response.json {| errors = errors |} |> Response.status 400
+                    return Problem.validation errors
             | None -> return notFoundJson "Post not found"
         }
 
@@ -228,10 +226,11 @@ let create () =
             return Response.ok |> Response.redirect "/api/posts" 302
         }
 
-    let errorHandler (ex: exn) (_req: Request) =
+    // Log the exception, then answer with the standard 500 problem (no internals leaked).
+    let errorHandler (ex: exn) (req: Request) =
         task {
             Console.Error.WriteLine($"[ERROR] {ex.Message}")
-            return Response.json {| error = "Internal server error" |} |> Response.status 500
+            return! Problem.onError ex req
         }
 
     let routes =
@@ -252,5 +251,6 @@ let create () =
         App.defaults
         |> App.port 3000
         |> App.onError errorHandler
+        |> App.problemDetails
 
     (routes, config)

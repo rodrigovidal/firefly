@@ -115,8 +115,13 @@ let create () =
     let config =
         App.defaults
         |> App.port 5000
+        |> App.protocols Protocol.Http2
     (routes, config)
 ```
+
+gRPC needs HTTP/2. Without TLS there's no handshake to negotiate the version, so the example accepts
+HTTP/2 only (`App.protocols Protocol.Http2`). In production, serve HTTPS with `App.https` instead, and
+HTTP/1.1 and HTTP/2 are both negotiated automatically.
 
 `Grpc.mount` adds each gRPC method as a `POST /greet.Greeter/<Method>` route, so global and route
 middleware (authentication, rate limiting, logging) apply to gRPC calls exactly as they do to HTTP
@@ -142,10 +147,11 @@ App.run routes config CancellationToken.None |> fun t -> t.Wait()
 dotnet run --project examples/grpc-greeter
 ```
 
-The app listens on port `5000`. The HTTP health check is reachable directly:
+The app listens on port `5000`, HTTP/2 only. The health check is an ordinary route, so ask curl for
+HTTP/2 directly:
 
 ```bash
-curl http://localhost:5000/health
+curl --http2-prior-knowledge http://localhost:5000/health
 # ok
 ```
 

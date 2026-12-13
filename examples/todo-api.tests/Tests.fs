@@ -114,7 +114,7 @@ let ``Unknown route returns 404`` () = task {
     let! client = TestClient.start routes config
     let! r = client |> TestClient.get "/nope"
     r.Status |> should equal 404
-    r.Body |> should haveSubstring "\"path\":\"/nope\""
+    r.Body |> should haveSubstring "\"instance\":\"/nope\""
     do! TestClient.stop client
 }
 
@@ -249,12 +249,12 @@ let ``With failing store: GET returns 500`` () = task {
 }
 
 [<Fact>]
-let ``createWith custom not found handler includes path`` () = task {
+let ``createWith unknown route returns a 404 problem with the path`` () = task {
     let store = PreloadedStore([])
     let (routes, config) = App.createWith store
     let! client = TestClient.start routes config
     let! r = client |> TestClient.get "/missing"
     r.Status |> should equal 404
-    r.Body |> should haveSubstring "\"path\":\"/missing\""
+    r.Body |> should haveSubstring "\"instance\":\"/missing\""
     do! TestClient.stop client
 }

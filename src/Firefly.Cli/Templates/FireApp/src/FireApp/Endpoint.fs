@@ -26,6 +26,8 @@ module Endpoint =
             |> Firefly.App.middleware RequestId.middleware
             |> Firefly.App.middleware CorrelationId.middleware
             |> Firefly.App.middleware Log.toConsole
+            // Errors as RFC 9457 problem+json (404s, validation, crashes).
+            |> Firefly.App.problemDetails
 
         if isDevelopment () then
             baseConfig |> Firefly.App.onError DevErrorPage.handler

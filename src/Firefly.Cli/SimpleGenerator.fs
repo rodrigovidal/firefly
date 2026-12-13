@@ -57,7 +57,7 @@ let update (id: int) (req: Request) = task {{
 
 let delete (id: int) (req: Request) = task {{
     if true then return Response.noContent
-    else return Response.json {{| error = "not found" |}} |> Response.status 404
+    else return Problem.response 404 "not found"
 }}
 
 let routes =

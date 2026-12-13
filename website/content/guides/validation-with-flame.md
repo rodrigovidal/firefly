@@ -90,8 +90,12 @@ let createPost (req: Request) =
             let post = {| id = 1; title = input.Title; tags = input.Tags |}
             return Response.json post |> Response.status 201
         | Error errors ->
-            // every validation error, collected
-            return Response.json {| errors = errors |} |> Response.status 422
+            // every validation error, collected, as an RFC 9457 problem
+            return
+                Problem.ofStatus 422
+                |> Problem.title "Validation failed"
+                |> Problem.extend "errors" (box errors)
+                |> Problem.toResponse
     }
 
 let routes =
@@ -99,7 +103,7 @@ let routes =
     |> Route.post "/posts" createPost
 ```
 
-`Schema.parseRequest` reads the request body straight from Kestrel's pipe and runs the Flame schema over it — no intermediate `JsonDocument`. On success you get a typed value; on failure you get a `string list` of errors to shape into a response. This is exactly the pattern used in the [blog-api](/guides/blog-api) and [todo-api](/guides/todo-api) examples.
+`Schema.parseRequest` reads the request body straight from Kestrel's pipe and runs the Flame schema over it — no intermediate `JsonDocument`. On success you get a typed value; on failure you get a `string list` of errors to shape into a response. `Problem.validation errors` is the one-line version with a 400; this guide builds the same `application/problem+json` shape by hand to use 422. This is exactly the pattern used in the [blog-api](/guides/blog-api) and [todo-api](/guides/todo-api) examples.
 
 ## Trying it
 

@@ -149,12 +149,8 @@ let config =
     App.defaults
     |> App.port 8080
     |> App.host "0.0.0.0"
-    |> App.onError (fun ex req -> task {
-        return Response.json {| error = ex.Message |} |> Response.status 500
-    })
-    |> App.notFound (fun req -> task {
-        return Response.json {| error = "Not found" |} |> Response.status 404
-    })
+    // Every error as RFC 9457 JSON: unknown routes, 401/429s, unhandled exceptions
+    |> App.problemDetails
     |> App.shutdownTimeout (System.TimeSpan.FromSeconds 30.0)
 
 App.run routes config CancellationToken.None

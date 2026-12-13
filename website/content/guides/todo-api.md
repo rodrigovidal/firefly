@@ -88,7 +88,7 @@ Route.start
         let token = generateToken login.UserId
         return Response.json {| token = token |}
     | Error errors ->
-        return Response.json {| errors = errors |} |> Response.status 400
+        return Problem.validation errors
 })
 ```
 
@@ -110,7 +110,7 @@ let jwtAuth = Jwt.defaults jwtSecret |> Jwt.validate
     |> Route.get "/%i" (fun (store: ITodoStore) (id: int) -> task {
         match! store.GetById(id) with
         | Some t -> return Response.json t
-        | None -> return Response.json {| error = "todo not found" |} |> Response.status 404
+        | None -> return Problem.response 404 "todo not found"
     })
     // Everything below requires a valid JWT
     |> Route.middleware jwtAuth
@@ -120,7 +120,7 @@ let jwtAuth = Jwt.defaults jwtSecret |> Jwt.validate
             let! todo = store.Create(input.Title)
             return Response.json todo |> Response.status 201
         | Error errors ->
-            return Response.json {| errors = errors |} |> Response.status 400
+            return Problem.validation errors
     })
     |> Route.put "/%i" (fun (store: ITodoStore) (id: int) (req: Request) -> task {
         match! Schema.parseRequest updateTodoSchema req with
@@ -128,14 +128,14 @@ let jwtAuth = Jwt.defaults jwtSecret |> Jwt.validate
             let completed = input.Completed |> Option.defaultValue false
             match! store.Update(id, input.Title, completed) with
             | Some updated -> return Response.json updated
-            | None -> return Response.json {| error = "todo not found" |} |> Response.status 404
+            | None -> return Problem.response 404 "todo not found"
         | Error errors ->
-            return Response.json {| errors = errors |} |> Response.status 400
+            return Problem.validation errors
     })
     |> Route.delete "/%i" (fun (store: ITodoStore) (id: int) -> task {
         let! deleted = store.Delete(id)
         if deleted then return Response.noContent
-        else return Response.json {| error = "todo not found" |} |> Response.status 404
+        else return Problem.response 404 "todo not found"
     })
 )
 ```
@@ -152,7 +152,7 @@ let allRoutes =
 
 ## App startup
 
-The app factory composes defaults with app-wide middleware (CORS, a 100-request-per-minute fixed-window rate limit keyed by IP), registers `ITodoStore` as a singleton, and supplies a JSON `notFound` handler.
+The app factory composes defaults with app-wide middleware (CORS, and a 100-request-per-minute sliding-window rate limit keyed by IP), registers `ITodoStore` as a singleton, and turns on `App.problemDetails`. That gives every error the same RFC 9457 JSON shape: unknown routes, the 401 from the JWT middleware, the 429 from the rate limiter, validation failures (`Problem.validation`), the handlers' own 404s (`Problem.response`) and unhandled exceptions.
 
 ```fsharp
 let create () =
@@ -160,11 +160,9 @@ let create () =
         App.defaults
         |> App.port 0
         |> App.middleware Cors.allowAll
-        |> App.middleware (RateLimit.fixedWindow 100 (TimeSpan.FromMinutes 1.0) RateLimit.byIp)
+        |> App.middleware (RateLimit.slidingWindow 100 (TimeSpan.FromMinutes 1.0) RateLimit.byIp)
         |> App.services [ Service.singleton<ITodoStore, InMemoryTodoStore> ]
-        |> App.notFound (fun (req: Request) -> task {
-            return Response.json {| error = "not found"; path = req.Path |} |> Response.status 404
-        })
+        |> App.problemDetails
     (allRoutes, config)
 ```
 

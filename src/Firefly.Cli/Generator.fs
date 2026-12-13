@@ -401,7 +401,7 @@ module {entity}Api =
             let! item = repo.Create input
             return Response.json item |> Response.status 201
         | Error errors ->
-            return Response.json {{| errors = errors |}} |> Response.status 400
+            return Problem.validation errors
     }}
 
     let update (id: string) (repo: I{entity}Repository) (req: Request) = task {{
@@ -413,7 +413,7 @@ module {entity}Api =
                 | Some item -> return Response.json item
                 | None -> return Response.notFound
             | Error errors ->
-                return Response.json {{| errors = errors |}} |> Response.status 400
+                return Problem.validation errors
         | _ -> return Response.notFound
     }}
 

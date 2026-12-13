@@ -106,7 +106,7 @@ Route.post "/users" (Schema.validated createUserSchema (fun user -> task {
 let jsonSchema = Schema.toJsonSchema createUserSchema
 ```
 
-Auto-generate schemas from F# types — option fields become optional, nested records and typed lists are handled recursively:
+Auto-generate schemas from F# types: option fields become optional, nested records and typed lists are handled recursively:
 
 ```fsharp
 type Address = { Street: string; Zip: string }
@@ -152,7 +152,7 @@ App.defaults
 |> App.middleware Cors.allowAll
 |> App.middleware Log.toConsole
 |> App.middleware (Timeout.after (TimeSpan.FromSeconds 30.0))
-|> App.middleware (RateLimit.fixedWindow 100 (TimeSpan.FromMinutes 1.0) RateLimit.byIp)
+|> App.middleware (RateLimit.slidingWindow 100 (TimeSpan.FromMinutes 1.0) RateLimit.byIp)
 ```
 
 **Built-in middleware:**
@@ -162,7 +162,7 @@ App.defaults
 | `Cors` | `Cors.allowAll`, `Cors.defaults \|> Cors.origins [...] \|> Cors.build` |
 | `Log` | `Log.toConsole`, `Log.toLogger logger`, `Log.withOutput fn` |
 | `Timeout` | `Timeout.after timespan` |
-| `RateLimit` | `RateLimit.fixedWindow maxReqs window keyFn` |
+| `RateLimit` | `RateLimit.slidingWindow`, `RateLimit.tokenBucket`, `RateLimit.fixedWindow`; `RateLimit.limit` with any `IRateLimiter`, e.g. `RateLimiter.replicated` to share counts across instances |
 | `Jwt` (Firefly.Jwt) | `Jwt.defaults key \|> Jwt.issuer "..." \|> Jwt.validate` |
 | `RequestId` | `RequestId.middleware` |
 | `CorrelationId` | `CorrelationId.middleware` |
@@ -209,7 +209,48 @@ Route.start
 |> Route.get "/static/*path" (Static.serve "./public")
 ```
 
-Serves files with automatic MIME type detection (html, css, js, json, images, fonts, pdf, etc.) and path traversal protection.
+Serves files with automatic MIME type detection (html, css, js, json, images, fonts, pdf, etc.) and path traversal protection. `Static.serve` and `Response.file` support HTTP range requests (`206 Partial Content`, `If-Range`), so video seeking and resumable downloads work.
+
+### Errors (RFC 9457 Problem Details)
+
+One switch gives every error the same JSON shape (`application/problem+json`): unknown routes, 401/403/429 from middleware, validation failures and unhandled exceptions (whose message is only included in Development):
+
+```fsharp
+App.defaults |> App.problemDetails
+
+// In handlers
+Problem.response 404 "Todo not found"
+Problem.validation errors          // 400 with an "errors" array; Schema.validated uses it
+Problem.ofStatus 409 |> Problem.detail "Email taken" |> Problem.extend "field" (box "email") |> Problem.toResponse
+```
+
+### HTTPS and HTTP/2
+
+```fsharp
+App.defaults
+|> App.port 443
+|> App.https (Tls.pem "fullchain.pem" "privkey.pem")   // or Tls.pfx, Tls.certificate, Tls.devCert
+|> App.httpRedirect 80                                 // plain HTTP gets a 308 to https://
+```
+
+Over HTTPS, HTTP/1.1 and HTTP/2 are negotiated automatically. `App.protocols Protocol.Http2` serves HTTP/2 without TLS (h2c), and `Protocol.Http1AndHttp2AndHttp3` adds HTTP/3.
+
+### gRPC (Firefly.Grpc)
+
+gRPC methods are ordinary routes, so your middleware (auth, rate limiting, logging) applies to them:
+
+```fsharp
+let greeter = grpcService "greet.Greeter" {
+    unary "SayHello" (fun (req: HelloRequest) ctx -> task {
+        let claims = Jwt.claims (Grpc.request ctx)
+        return HelloReply(Message = $"Hello, {req.Name}!")
+    })
+}
+
+Route.start
+|> Route.middleware (Jwt.defaults secret |> Jwt.validate)
+|> Grpc.mount greeter
+```
 
 ### OpenAPI
 
@@ -234,7 +275,7 @@ Two modes: **direct** (in-process, no HTTP overhead) and **integration** (real H
 ```fsharp
 open Firefly
 
-// Direct mode — fast unit tests
+// Direct mode: fast unit tests
 let client = TestClient.create routes
 
 let! res = client |> TestClient.get "/users/1"
@@ -243,7 +284,7 @@ assert (res.Status = 200)
 let! res = client |> TestClient.post "/users" """{"name":"Alice"}"""
 assert (res.Status = 201)
 
-// Integration mode — full HTTP stack
+// Integration mode: full HTTP stack
 let! client = TestClient.start routes config
 let! res = client |> TestClient.get "/health"
 do! TestClient.stop client
@@ -265,27 +306,30 @@ let config =
 
 `DevErrorPage.handler` returns a structured HTML error page in development with request metadata, route params, request ID, correlation ID, and stack trace.
 
-The repo also includes `Firefly.Cli` with two workflow commands:
+The `firefly` CLI scaffolds and runs apps:
 
 ```bash
-dotnet run --project src/Firefly.Cli/Firefly.Cli.fsproj -- new MyApp
+dotnet tool install -g Firefly.Cli --prerelease
+firefly new MyApp
 firefly dev --project src/MyApp/MyApp.fsproj
 ```
 
-`firefly new` generates an opinionated app layout with:
+`firefly new` generates an API-first app that builds and passes its tests with no extra steps:
 
-- `App.fs`, `Endpoint.fs`, `Router.fs`
-- `Controllers/`, `Views/`, `Components/`, `Layouts/`
-- `Assets/`, `Static/`, `Config/`
-- `tests/<App>.Tests` with fixtures and smoke tests
+- `App.fs`, `Endpoint.fs` (config, with `App.problemDetails`), `Router.fs`
+- `Controllers/` with a validated `/api/todos` example, and `Config/`
+- `tests/<App>.Tests` with fixtures, API and integration tests
 
 `firefly dev` wraps `dotnet watch run` and the scaffold includes watch items for source, assets, and tests.
 
 ## Examples
 
-- [**todo-api**](examples/todo-api) — CRUD with JWT auth, DI, rate limiting, OpenAPI
-- [**blog-api**](examples/blog-api) — Nested routes, ETags, content negotiation, cookies
-- [**url-shortener**](examples/url-shortener) — Form handling, redirects, custom 404
+- [**todo-api**](examples/todo-api): CRUD with JWT auth, DI, sliding-window rate limiting, Problem Details, OpenAPI, optional HTTPS
+- [**todo-api-db**](examples/todo-api-db): the same API over a real database
+- [**blog-api**](examples/blog-api): nested routes, ETags, content negotiation, cookies
+- [**url-shortener**](examples/url-shortener): form handling, redirects, token-bucket rate limiting, custom 404
+- [**contacts-app**](examples/contacts-app): server-rendered HTML with the view DSL, plus a JSON API
+- [**grpc-greeter**](examples/grpc-greeter): gRPC unary and server streaming next to HTTP routes
 
 ## License
 

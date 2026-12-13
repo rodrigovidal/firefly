@@ -110,7 +110,7 @@ let routes =
             let token = generateToken login.UserId
             return Response.json {| token = token |}
         | Error errors ->
-            return Response.json {| errors = errors |} |> Response.status 400
+            return Problem.validation errors
     })
     |> Route.group "/api/todos" (fun group ->
         group
@@ -124,7 +124,7 @@ let routes =
             let! todo = store.GetById(id)
             match todo with
             | Some t -> return Response.json t
-            | None -> return Response.json {| error = "todo not found" |} |> Response.status 404
+            | None -> return Problem.response 404 "todo not found"
         })
         // Protected routes
         |> Route.middleware jwtAuth
@@ -135,7 +135,7 @@ let routes =
                 let! todo = store.Create(input.Title)
                 return Response.json todo |> Response.status 201
             | Error errors ->
-                return Response.json {| errors = errors |} |> Response.status 400
+                return Problem.validation errors
         })
         // Update (fromType schema: Completed is option — omit to keep current value)
         |> Route.put "/%i" (fun (store: ITodoStore) (id: int) (req: Request) -> task {
@@ -145,15 +145,15 @@ let routes =
                 let! result = store.Update(id, input.Title, completed)
                 match result with
                 | Some updated -> return Response.json updated
-                | None -> return Response.json {| error = "todo not found" |} |> Response.status 404
+                | None -> return Problem.response 404 "todo not found"
             | Error errors ->
-                return Response.json {| errors = errors |} |> Response.status 400
+                return Problem.validation errors
         })
         // Delete
         |> Route.delete "/%i" (fun (store: ITodoStore) (id: int) -> task {
             let! deleted = store.Delete(id)
             if deleted then return Response.noContent
-            else return Response.json {| error = "todo not found" |} |> Response.status 404
+            else return Problem.response 404 "todo not found"
         })
     )
 
@@ -168,11 +168,10 @@ let create () =
         App.defaults
         |> App.port 0
         |> App.middleware Cors.allowAll
-        |> App.middleware (RateLimit.fixedWindow 100 (TimeSpan.FromMinutes 1.0) RateLimit.byIp)
+        |> App.middleware (RateLimit.slidingWindow 100 (TimeSpan.FromMinutes 1.0) RateLimit.byIp)
         |> App.services [ Service.singleton<ITodoStore, InMemoryTodoStore> ]
-        |> App.notFound (fun (req: Request) -> task {
-            return Response.json {| error = "not found"; path = req.Path |} |> Response.status 404
-        })
+        // Every error (404s, 401 from JWT, 429 from the rate limiter, crashes) as RFC 9457 JSON
+        |> App.problemDetails
     (allRoutes, config)
 
 let createWith (store: ITodoStore) =
@@ -180,9 +179,8 @@ let createWith (store: ITodoStore) =
         App.defaults
         |> App.port 0
         |> App.middleware Cors.allowAll
-        |> App.middleware (RateLimit.fixedWindow 100 (TimeSpan.FromMinutes 1.0) RateLimit.byIp)
+        |> App.middleware (RateLimit.slidingWindow 100 (TimeSpan.FromMinutes 1.0) RateLimit.byIp)
         |> App.services [ Service.instance store ]
-        |> App.notFound (fun (req: Request) -> task {
-            return Response.json {| error = "not found"; path = req.Path |} |> Response.status 404
-        })
+        // Every error (404s, 401 from JWT, 429 from the rate limiter, crashes) as RFC 9457 JSON
+        |> App.problemDetails
     (allRoutes, config)

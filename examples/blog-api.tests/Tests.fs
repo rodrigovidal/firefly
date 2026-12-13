@@ -200,7 +200,7 @@ let ``GET /api/posts/999 returns 404`` () = task {
 }
 
 [<Fact>]
-let ``Blog app custom error handler returns 500 JSON`` () = task {
+let ``Blog app error handler returns a 500 problem without internals`` () = task {
     let (baseRoutes, config) = App.create ()
     let routes =
         baseRoutes
@@ -208,6 +208,8 @@ let ``Blog app custom error handler returns 500 JSON`` () = task {
     let! client = TestClient.start routes config
     let! r = client |> TestClient.get "/boom"
     r.Status |> should equal 500
-    r.Body |> should haveSubstring "Internal server error"
+    r.Body |> should haveSubstring "\"title\":\"Internal Server Error\""
+    // The exception message ("boom") is not sent outside Development: no "detail" member.
+    r.Body |> should not' (haveSubstring "\"detail\"")
     do! TestClient.stop client
 }

@@ -121,7 +121,7 @@ let createPost (req: Request) =
                 |> Response.status 201
                 |> Response.header "Location" $"/api/posts/{id}"
         | Error errors ->
-            return Response.json {| errors = errors |} |> Response.status 400
+            return Problem.validation errors
     }
 ```
 
@@ -154,19 +154,20 @@ let feedRedirect () =
 
 ## App startup
 
-`App.create` returns the routes plus a config built from `App.defaults`, with a port and a global error handler. The error handler turns any unhandled exception into a 500 JSON response.
+`App.create` returns the routes plus a config built from `App.defaults`, with a port, a global error handler and `App.problemDetails`. The error handler logs the exception, then answers with the standard 500 problem from `Problem.onError`, which never includes the exception message outside Development.
 
 ```fsharp
-let errorHandler (ex: exn) (_req: Request) =
+let errorHandler (ex: exn) (req: Request) =
     task {
         Console.Error.WriteLine($"[ERROR] {ex.Message}")
-        return Response.json {| error = "Internal server error" |} |> Response.status 500
+        return! Problem.onError ex req
     }
 
 let config =
     App.defaults
     |> App.port 3000
     |> App.onError errorHandler
+    |> App.problemDetails
 ```
 
 `Program.fs` adds the `Log.toConsole` middleware and runs the app:

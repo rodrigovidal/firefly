@@ -129,7 +129,7 @@ let apiCreateContact (req: Request) = task {
         contacts.Add(contact)
         return Response.json contact |> Response.status 201
     | Error errors ->
-        return Response.json {| errors = errors |} |> Response.status 400
+        return Problem.validation errors
 }
 ```
 

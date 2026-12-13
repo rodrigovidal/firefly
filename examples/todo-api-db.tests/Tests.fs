@@ -125,13 +125,14 @@ let ``DELETE /api/todos/:id returns 404 for unknown todo`` () = task {
 }
 
 [<Fact>]
-let ``TodoApiDb custom 404 handler returns JSON body`` () = task {
+let ``TodoApiDb unknown route returns a 404 problem`` () = task {
     let (routes, config, dbPath) = createTestApp ()
     try
         let! client = TestClient.start routes config
         let! r = client |> TestClient.get "/missing"
         r.Status |> should equal 404
-        r.Body |> should haveSubstring "not found"
+        r.Body |> should haveSubstring "\"title\":\"Not Found\""
+        r.Body |> should haveSubstring "\"instance\":\"/missing\""
         do! TestClient.stop client
     finally
         if File.Exists(dbPath) then File.Delete(dbPath)
