@@ -40,36 +40,3 @@ jobs:
           dotnet tool install -g dotnet-reportgenerator-globaltool
           reportgenerator -reports:"tests/Firefly.Tests/TestResults/*/coverage.cobertura.xml" -targetdir:"coverage" -reporttypes:TextSummary
           cat coverage/Summary.txt
-
-  # Deploys the website to Vercel ONLY after build-and-test passes.
-  deploy-website:
-    name: Deploy website
-    needs: build-and-test
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    env:
-      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-
-      - name: Deploy to Vercel (production)
-        run: |
-          if [ -z "$VERCEL_TOKEN" ]; then
-            echo "VERCEL_TOKEN secret is not set — skipping deploy."
-            echo "Add it once with: gh secret set VERCEL_TOKEN --repo rodrigovidal/firefly"
-            exit 0
-          fi
-          npm install -g vercel@latest
-          vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
-          vercel build --prod --token="$VERCEL_TOKEN"
-          vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
